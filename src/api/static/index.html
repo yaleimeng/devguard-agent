@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevGuard-Agent | 基于 LangGraph &amp; MCP 的可控研发智能体演示台</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2f;
+      --panel-2: #17213a;
+      --border: #243252;
+      --text: #e6edf7;
+      --muted: #93a4c3;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --purple: #8b5cf6;
+      --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+      --sans: "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top right, #162447 0%, var(--bg) 50%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    a { color: #60a5fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.9);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--primary), var(--purple));
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      color: #fff;
+    }
+    .brand h1 { font-size: 17px; font-weight: 700; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .pill strong { color: var(--text); }
+    .pill.mock-on { border-color: var(--warning); color: #fcd34d; }
+
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--sans);
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondary { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { border-color: #4b6396; }
+    .btn-success { background: var(--success); color: #052e1e; }
+    .btn-success:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-warning { background: var(--warning); color: #2b1800; }
+    .btn-warning:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.28); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+    main {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 1080px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #f1f5f9;
+    }
+    .preset-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .preset-btn {
+      text-align: left;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .preset-btn:hover { border-color: var(--primary); }
+    .preset-btn .tag {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      font-weight: 600;
+    }
+    .tag-feature { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .tag-bugfix { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .preset-btn .title { font-size: 13px; font-weight: 600; }
+
+    textarea, input[type="text"], input[type="number"] {
+      width: 100%;
+      background: #0d1426;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-family: var(--sans);
+      resize: vertical;
+    }
+    textarea:focus, input:focus { outline: none; border-color: var(--primary); }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 10px 0 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .form-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .kpi {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+    }
+    .kpi .label { font-size: 11px; color: var(--muted); }
+    .kpi .value { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid transparent;
+      margin-bottom: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .history-item:hover { border-color: var(--primary); }
+    .history-item .req {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 225px;
+      color: var(--text);
+    }
+    .status-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .st-running { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .st-waiting_approval { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .st-completed { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .st-escalated, .st-failed { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    .st-aborted { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+
+    /* LangGraph 状态机流转条 */
+    .graph-flow {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 820px) {
+      .graph-flow { grid-template-columns: repeat(3, 1fr); }
+    }
+    .node-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 8px;
+      text-align: center;
+      transition: all 0.2s ease;
+    }
+    .node-box .n-name { font-size: 12px; font-weight: 700; }
+    .node-box .n-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .node-box.active { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25); }
+    .node-box.waiting { border-color: var(--warning); background: rgba(245, 158, 11, 0.12); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25); }
+    .node-box.done { border-color: var(--success); background: rgba(16, 185, 129, 0.1); }
+    .node-box.failed { border-color: var(--danger); background: rgba(239, 68, 68, 0.12); }
+
+    /* 人工审批高亮面板 */
+    .approval-panel {
+      border: 1px solid rgba(245, 158, 11, 0.65);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.08), var(--panel));
+    }
+    .plan-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 10px 0 14px;
+    }
+    @media (max-width: 820px) { .plan-grid { grid-template-columns: 1fr; } }
+    .plan-box {
+      background: #0d1426;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+    .plan-box h4 { font-size: 12px; color: #93c5fd; margin-bottom: 6px; }
+    .plan-box ul, .plan-box ol { padding-left: 18px; }
+    .plan-box li { margin-bottom: 4px; }
+
+    .approval-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      font-family: var(--sans);
+    }
+    .tab-btn.active { color: #fff; border-bottom-color: var(--primary); }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Diff 视图 */
+    .diff-viewer {
+      background: #090e1a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-x: auto;
+      max-height: 460px;
+      overflow-y: auto;
+      white-space: pre;
+    }
+    .diff-add { display: block; background: rgba(16, 185, 129, 0.16); color: #86efac; }
+    .diff-del { display: block; background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .diff-hunk { display: block; color: #93c5fd; font-weight: 600; }
+    .diff-meta { display: block; color: #c4b5fd; font-weight: 700; }
+
+    .log-list {
+      background: #090e1a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .log-line { padding: 3px 0; border-bottom: 1px dashed rgba(36, 50, 82, 0.5); }
+
+    table.metrics-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 12px;
+    }
+    table.metrics-table th, table.metrics-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    table.metrics-table th { color: var(--muted); font-weight: 600; }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #1e293b;
+      border: 1px solid var(--primary);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      z-index: 99;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">DG</div>
+      <div>
+        <h1>DevGuard-Agent 可控研发智能体演示台</h1>
+        <p>LangGraph StateGraph · Checkpointer 持久化 · interrupt() 人工审批 · MCP 安全沙箱自愈</p>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span class="pill" id="pillModel">模型：<strong>加载中...</strong></span>
+      <span class="pill" id="pillBackend">持久化：<strong>-</strong></span>
+      <span class="pill" id="pillTools">工具协议：<strong>-</strong></span>
+      <span class="pill hidden" id="pillMock">离线演练模式（MOCK_MODE=true）</span>
+      <button class="btn btn-secondary btn-sm" onclick="resetSandbox()">重置沙箱仓库</button>
+      <a class="btn btn-secondary btn-sm" href="/docs" target="_blank">OpenAPI 文档</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- 左栏：任务提交与可观测指标 -->
+    <section>
+      <div class="card">
+        <div class="card-title">
+          <span>1. 提交研发任务 / 一键选择场景</span>
+        </div>
+        <div class="preset-list" id="presetList"></div>
+        <textarea id="reqInput" rows="5" placeholder="输入研发需求描述或线上缺陷工单..."></textarea>
+        <div class="form-row">
+          <label><input type="checkbox" id="resetBeforeRun" checked /> 启动前重置沙箱基线</label>
+          <label>
+            最大自愈重试：
+            <input type="number" id="maxRetries" value="3" min="1" max="5" style="width: 58px; padding: 4px 6px;" />
+          </label>
+        </div>
+        <button class="btn btn-primary" id="btnStart" style="width: 100%; justify-content: center;" onclick="startTaskStream()">
+          启动 LangGraph 流式研发任务
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>全局可观测性与评测统计</span>
+          <button class="btn btn-secondary btn-sm" onclick="loadMetrics()">刷新</button>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="label">最终交付成功率</div>
+            <div class="value" id="kpiSuccessRate">-</div>
+          </div>
+          <div class="kpi">
+            <div class="label">首次 / 自愈通过</div>
+            <div class="value" id="kpiHealRatio">-</div>
+          </div>
+          <div class="kpi">
+            <div class="label">累计消耗 Token</div>
+            <div class="value" id="kpiTokens">-</div>
+          </div>
+          <div class="kpi">
+            <div class="label">平均耗时</div>
+            <div class="value" id="kpiDuration">-</div>
+          </div>
+        </div>
+        <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">最近任务（点击可从 Checkpointer 恢复查看）：</div>
+        <div id="recentRuns"></div>
+      </div>
+    </section>
+
+    <!-- 右栏：状态机可视化、人工审批卡点与交付物 -->
+    <section>
+      <div class="card">
+        <div class="card-title">
+          <span>2. LangGraph 状态机实时流转</span>
+          <span id="currentThreadInfo" style="font-size: 12px; color: var(--muted);">等待提交任务</span>
+        </div>
+        <div class="graph-flow">
+          <div class="node-box" id="node-planner"><div class="n-name">Planner</div><div class="n-sub">需求拆解</div></div>
+          <div class="node-box" id="node-approval_gate"><div class="n-name">ApprovalGate</div><div class="n-sub">interrupt() 挂起</div></div>
+          <div class="node-box" id="node-coder"><div class="n-name">Coder</div><div class="n-sub">MCP 改码</div></div>
+          <div class="node-box" id="node-verifier"><div class="n-name">Verifier</div><div class="n-sub">沙箱 pytest</div></div>
+          <div class="node-box" id="node-diagnoser"><div class="n-name">Diagnoser</div><div class="n-sub">失败自愈</div></div>
+          <div class="node-box" id="node-reporter"><div class="n-name">Reporter</div><div class="n-sub">PR 交付 / 熔断</div></div>
+        </div>
+      </div>
+
+      <!-- 人工审批卡点卡片 -->
+      <div class="card approval-panel hidden" id="approvalCard">
+        <div class="card-title">
+          <span style="color: #fcd34d;">3. Human-in-the-Loop 人工审批卡点（状态已持久化挂起）</span>
+          <button class="btn btn-secondary btn-sm" id="btnFillRevise" onclick="fillSuggestedRevise()">填入推荐打回意见</button>
+        </div>
+        <div id="planSummaryText" style="font-size: 13.5px; font-weight: 600; margin-bottom: 8px;"></div>
+        <div class="plan-grid">
+          <div class="plan-box">
+            <h4>实施步骤清单</h4>
+            <ol id="planStepsList"></ol>
+          </div>
+          <div class="plan-box">
+            <h4>拟改动文件 &amp; 验证策略</h4>
+            <div id="planFiles" style="margin-bottom: 6px; font-family: var(--mono); color: #6ee7b7;"></div>
+            <ul id="planTestsList"></ul>
+            <div id="planRisk" style="margin-top: 8px; color: #fcd34d;"></div>
+          </div>
+        </div>
+        <textarea id="approvalComment" rows="2" placeholder="可选：输入架构师审批意见或追加确定性约束（选择「打回修订」时建议填写）..."></textarea>
+        <div class="approval-actions">
+          <button class="btn btn-success" id="btnApprove" onclick="submitDecision('approve')">批准实施 (Approve)</button>
+          <button class="btn btn-warning" id="btnRevise" onclick="submitDecision('revise')">打回重规划 (Revise)</button>
+          <button class="btn btn-danger" id="btnAbort" onclick="submitDecision('abort')">终止任务 (Abort)</button>
+        </div>
+      </div>
+
+      <!-- 交付物与观测详情 Tabs -->
+      <div class="card">
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchTab('diff', this)">代码变更 Diff &amp; 交付报告</button>
+          <button class="tab-btn" onclick="switchTab('verify', this)">沙箱 Pytest 验证与根因诊断</button>
+          <button class="tab-btn" onclick="switchTab('logs', this)">审计轨迹 &amp; Token 账单</button>
+        </div>
+
+        <div id="tab-diff" class="tab-pane active">
+          <div id="finalReportBox" style="margin-bottom: 12px; font-size: 13px; color: #cbd5e1; white-space: pre-wrap;"></div>
+          <div class="diff-viewer" id="diffViewer">暂无代码变更 Diff（等待 Coder 执行完成）。</div>
+        </div>
+
+        <div id="tab-verify" class="tab-pane">
+          <div id="verifySummary" style="margin-bottom: 10px; font-size: 13px;"></div>
+          <div id="diagnosisBox" class="plan-box hidden" style="margin-bottom: 10px; border-color: var(--warning);"></div>
+          <div class="diff-viewer" id="pytestOutput">暂无单元测试运行记录。</div>
+        </div>
+
+        <div id="tab-logs" class="tab-pane">
+          <div class="log-list" id="logList"><div class="log-line" style="color: var(--muted);">等待任务事件流...</div></div>
+          <table class="metrics-table">
+            <thead>
+              <tr>
+                <th>节点</th>
+                <th>状态</th>
+                <th>耗时 (ms)</th>
+                <th>Prompt Token</th>
+                <th>Completion Token</th>
+                <th>估算成本 ($)</th>
+              </tr>
+            </thead>
+            <tbody id="metricsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script>
+    let currentThreadId = null;
+    let presetsCache = [];
+    let selectedSuggestedRevise = "";
+    let busy = false;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add("hidden"), 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function setBusy(flag) {
+      busy = flag;
+      ["btnStart", "btnApprove", "btnRevise", "btnAbort"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = flag;
+      });
+      const btnStart = document.getElementById("btnStart");
+      if (btnStart) {
+        btnStart.textContent = flag ? "智能体执行中，请稍候..." : "启动 LangGraph 流式研发任务";
+      }
+    }
+
+    function setThreadStatus(text) {
+      const el = document.getElementById("currentThreadInfo");
+      if (el) el.textContent = text;
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("tab-" + name).classList.add("active");
+    }
+
+    function resetNodeHighlights() {
+      ["planner", "approval_gate", "coder", "verifier", "diagnoser", "reporter"].forEach((n) => {
+        const el = document.getElementById("node-" + n);
+        if (el) el.className = "node-box";
+      });
+    }
+
+    function markNode(nodeName, cls) {
+      const targetId = nodeName === "escalation" ? "node-reporter" : "node-" + nodeName;
+      const el = document.getElementById(targetId);
+      if (el) el.className = "node-box " + cls;
+    }
+
+    function appendLiveLog(text) {
+      const box = document.getElementById("logList");
+      const div = document.createElement("div");
+      div.className = "log-line";
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderDiff(diffText) {
+      const viewer = document.getElementById("diffViewer");
+      if (!diffText || !diffText.trim()) {
+        viewer.textContent = "暂无代码变更 Diff。";
+        return;
+      }
+      const html = diffText.split("\n").map((line) => {
+        const safe = escapeHtml(line);
+        if (line.startsWith("+++") || line.startsWith("---")) return `<span class="diff-meta">${safe}</span>`;
+        if (line.startsWith("@@")) return `<span class="diff-hunk">${safe}</span>`;
+        if (line.startsWith("+")) return `<span class="diff-add">${safe}</span>`;
+        if (line.startsWith("-")) return `<span class="diff-del">${safe}</span>`;
+        return `<span>${safe}\n</span>`;
+      }).join("");
+      viewer.innerHTML = html;
+    }
+
+    function renderTaskSnapshot(resp) {
+      currentThreadId = resp.thread_id;
+      document.getElementById("currentThreadInfo").innerHTML =
+        `thread_id: <strong>${escapeHtml(resp.thread_id)}</strong> · ` +
+        `<span class="status-badge st-${escapeHtml(resp.status)}">${escapeHtml(resp.status)}</span>` +
+        ` · 修订 ${resp.revision_count} 次 · 自愈 ${resp.retry_count}/${resp.max_retries} 次`;
+
+      // 根据 metrics 还原状态机高亮
+      resetNodeHighlights();
+      (resp.metrics || []).forEach((m) => {
+        if (m.status === "failed" || m.status === "escalated") {
+          markNode(m.node, "failed");
+        } else {
+          markNode(m.node, "done");
+        }
+      });
+      if (resp.status === "waiting_approval") {
+        markNode("approval_gate", "waiting");
+      }
+
+      // 审批卡片
+      const approvalCard = document.getElementById("approvalCard");
+      if (resp.status === "waiting_approval" && resp.plan) {
+        approvalCard.classList.remove("hidden");
+        const p = resp.plan;
+        document.getElementById("planSummaryText").textContent =
+          `第 ${resp.revision_count + 1} 版实施方案：${p.summary}`;
+        document.getElementById("planStepsList").innerHTML = (p.implementation_steps || [])
+          .map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+        document.getElementById("planFiles").textContent =
+          "涉及文件：" + ((p.affected_files || []).join(", ") || "待确认");
+        document.getElementById("planTestsList").innerHTML = (p.test_strategy || [])
+          .map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+        document.getElementById("planRisk").textContent =
+          `风险等级：${(p.risk_level || "medium").toUpperCase()} ${p.risk_notes ? "· " + p.risk_notes : ""}`;
+      } else {
+        approvalCard.classList.add("hidden");
+      }
+
+      // 交付报告 & Diff
+      document.getElementById("finalReportBox").textContent = resp.final_report || "";
+      renderDiff(resp.git_diff);
+
+      // 验证与诊断
+      const v = resp.verification;
+      if (v) {
+        document.getElementById("verifySummary").innerHTML =
+          `验证命令：<code>${escapeHtml(v.command)}</code> · 结果：` +
+          `<strong style="color:${v.passed ? '#6ee7b7' : '#fca5a5'}">${v.passed ? '全部通过' : '存在失败'}</strong>` +
+          `（${v.passed_tests}/${v.total_tests} 通过，耗时 ${v.duration_ms}ms）`;
+        document.getElementById("pytestOutput").textContent = v.output_excerpt || "(无输出)";
+      } else {
+        document.getElementById("verifySummary").textContent = "尚未进入沙箱单元测试验证阶段。";
+        document.getElementById("pytestOutput").textContent = "暂无单元测试运行记录。";
+      }
+
+      const dBox = document.getElementById("diagnosisBox");
+      if (resp.diagnosis) {
+        dBox.classList.remove("hidden");
+        dBox.innerHTML =
+          `<h4>最近一次自愈根因诊断（Diagnoser）</h4>` +
+          `<div><strong>根因：</strong>${escapeHtml(resp.diagnosis.root_cause)}</div>` +
+          `<div><strong>修复指令：</strong><ul>` +
+          (resp.diagnosis.fix_instructions || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("") +
+          `</ul></div>`;
+      } else {
+        dBox.classList.add("hidden");
+      }
+
+      // 日志与账单
+      const logBox = document.getElementById("logList");
+      logBox.innerHTML = (resp.history_logs || [])
+        .map((line) => `<div class="log-line">${escapeHtml(line)}</div>`).join("") ||
+        `<div class="log-line" style="color:var(--muted)">暂无日志</div>`;
+
+      const tbody = document.getElementById("metricsTbody");
+      tbody.innerHTML = (resp.metrics || []).map((m) => `
+        <tr>
+          <td><strong>${escapeHtml(m.node)}</strong></td>
+          <td>${escapeHtml(m.status)}</td>
+          <td>${m.duration_ms}</td>
+          <td>${m.prompt_tokens}</td>
+          <td>${m.completion_tokens}</td>
+          <td>$${Number(m.estimated_cost_usd || 0).toFixed(6)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function consumeSsePost(url, bodyObj) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyObj),
+      });
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`HTTP ${response.status}: ${errText}`);
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop() || "";
+
+        for (const chunk of chunks) {
+          let eventName = "message";
+          let dataLines = [];
+          for (const line of chunk.split("\n")) {
+            if (line.startsWith("event:")) eventName = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+          }
+          if (!dataLines.length) continue;
+          const payload = JSON.parse(dataLines.join("\n"));
+          handleSseEvent(eventName, payload);
+        }
+      }
+    }
+
+    function handleSseEvent(eventName, payload) {
+      if (eventName === "task_started") {
+        currentThreadId = payload.thread_id;
+        resetNodeHighlights();
+        markNode("planner", "active");
+        setThreadStatus(`线程：${payload.thread_id} ｜ Planner 正在分析仓库并生成方案...`);
+        document.getElementById("logList").innerHTML = "";
+        appendLiveLog(`[SSE] 启动任务 ${payload.thread_id}，进入 Planner 节点...`);
+      } else if (eventName === "task_resumed") {
+        const act = payload.decision?.action || "";
+        appendLiveLog(`[SSE] 人工审批决策已提交（action=${act}），恢复 LangGraph 执行...`);
+        if (act === "approve") {
+          markNode("coder", "active");
+          setThreadStatus(`线程：${currentThreadId} ｜ Coder 正在通过 MCP 编写代码与测试...`);
+        }
+        if (act === "revise") {
+          markNode("planner", "active");
+          setThreadStatus(`线程：${currentThreadId} ｜ Planner 正在按修订意见重新规划...`);
+        }
+      } else if (eventName === "node_update") {
+        const node = payload.node;
+        if (node === "__interrupt__") {
+          markNode("approval_gate", "waiting");
+          setThreadStatus(`线程：${currentThreadId} ｜ 等待人工审批...`);
+          appendLiveLog("[SSE] 到达 interrupt() 审批卡点，状态已持久化至 Checkpointer。");
+        } else {
+          markNode(node, "done");
+          const logs = payload.update?.history_logs || [];
+          logs.forEach((l) => appendLiveLog(l));
+          if (node === "coder") {
+            markNode("verifier", "active");
+            setThreadStatus(`线程：${currentThreadId} ｜ Verifier 正在沙箱运行 pytest...`);
+          }
+          if (node === "diagnoser") {
+            markNode("coder", "active");
+            setThreadStatus(`线程：${currentThreadId} ｜ Coder 正在执行自愈修复...`);
+          }
+        }
+      } else if (eventName === "waiting_approval" || eventName === "task_finished") {
+        renderTaskSnapshot(payload);
+        loadMetrics();
+        if (eventName === "waiting_approval") {
+          showToast("方案已生成并在 interrupt() 挂起，等待人工审批");
+        } else {
+          showToast(`任务执行完成，最终状态：${payload.status}`);
+        }
+      } else if (eventName === "error") {
+        setThreadStatus(`线程：${currentThreadId || "-"} ｜ 执行异常`);
+        appendLiveLog(`[ERROR] ${payload.message}`);
+        showToast("执行异常：" + payload.message);
+      }
+    }
+
+    async function startTaskStream() {
+      const requirement = document.getElementById("reqInput").value.trim();
+      if (requirement.length < 5) {
+        showToast("请先选择预设场景或输入至少 5 个字的研发需求");
+        return;
+      }
+      setBusy(true);
+      document.getElementById("approvalCard").classList.add("hidden");
+      try {
+        await consumeSsePost("/api/v1/tasks/stream", {
+          requirement,
+          max_retries: Number(document.getElementById("maxRetries").value || 3),
+          reset_sandbox: document.getElementById("resetBeforeRun").checked,
+        });
+      } catch (err) {
+        showToast("启动失败：" + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function submitDecision(action) {
+      if (!currentThreadId) return;
+      const comment = document.getElementById("approvalComment").value.trim();
+      setBusy(true);
+      try {
+        await consumeSsePost(`/api/v1/tasks/${encodeURIComponent(currentThreadId)}/decision/stream`, {
+          action,
+          comment,
+          reviewer: "Web-TechLead",
+        });
+        document.getElementById("approvalComment").value = "";
+      } catch (err) {
+        showToast("审批提交失败：" + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function fillSuggestedRevise() {
+      document.getElementById("approvalComment").value =
+        selectedSuggestedRevise || "请收紧总优惠封顶比例为 40%，确保所有金额采用 Decimal 精度，并补充边界单测。";
+    }
+
+    async function loadTaskById(threadId) {
+      try {
+        const res = await fetch(`/api/v1/tasks/${encodeURIComponent(threadId)}`);
+        if (!res.ok) throw new Error("未找到持久化快照");
+        const data = await res.json();
+        renderTaskSnapshot(data);
+        showToast(`已从 Checkpointer 恢复加载 ${threadId}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function resetSandbox() {
+      const res = await fetch("/api/v1/sandbox/reset", { method: "POST" });
+      const data = await res.json();
+      showToast(data.message || "沙箱已重置");
+    }
+
+    async function loadHealthAndPresets() {
+      const [hRes, pRes] = await Promise.all([
+        fetch("/api/v1/health"),
+        fetch("/api/v1/presets"),
+      ]);
+      const h = await hRes.json();
+      document.getElementById("pillModel").innerHTML = `模型：<strong>${escapeHtml(h.llm_model)}</strong>`;
+      document.getElementById("pillBackend").innerHTML = `持久化：<strong>${escapeHtml(h.checkpoint_backend)}</strong>`;
+      document.getElementById("pillTools").innerHTML = `工具协议：<strong>${escapeHtml(h.tool_transport)}</strong>`;
+      if (h.mock_mode) {
+        const pm = document.getElementById("pillMock");
+        pm.classList.remove("hidden");
+        pm.classList.add("mock-on");
+      }
+
+      presetsCache = await pRes.json();
+      const list = document.getElementById("presetList");
+      list.innerHTML = presetsCache.map((sc, idx) => `
+        <button class="preset-btn" onclick="selectPreset(${idx})">
+          <span class="tag tag-${sc.category}">${sc.category === "feature" ? "新需求" : "缺陷修复"}</span>
+          <span class="title">${escapeHtml(sc.title)}</span>
+        </button>
+      `).join("");
+      if (presetsCache.length > 0) selectPreset(0);
+    }
+
+    function selectPreset(idx) {
+      const sc = presetsCache[idx];
+      if (!sc) return;
+      document.getElementById("reqInput").value = sc.requirement;
+      selectedSuggestedRevise = sc.suggested_revise_comment || "";
+    }
+
+    async function loadMetrics() {
+      const res = await fetch("/api/v1/metrics/summary");
+      const m = await res.json();
+      document.getElementById("kpiSuccessRate").textContent = `${m.success_rate}%`;
+      document.getElementById("kpiHealRatio").textContent = `${m.first_pass_runs} / ${m.self_healed_runs}`;
+      document.getElementById("kpiTokens").textContent = Number(m.total_tokens || 0).toLocaleString();
+      document.getElementById("kpiDuration").textContent = `${Math.round(m.avg_duration_ms || 0)} ms`;
+
+      const container = document.getElementById("recentRuns");
+      if (!m.recent_runs || !m.recent_runs.length) {
+        container.innerHTML = `<div style="font-size:12px;color:var(--muted)">暂无历史运行记录</div>`;
+        return;
+      }
+      container.innerHTML = m.recent_runs.slice(0, 6).map((r) => `
+        <div class="history-item" onclick="loadTaskById('${escapeHtml(r.thread_id)}')">
+          <div>
+            <div style="font-family:var(--mono);color:#93c5fd;">${escapeHtml(r.thread_id)}</div>
+            <div class="req" title="${escapeHtml(r.requirement)}">${escapeHtml(r.requirement)}</div>
+          </div>
+          <span class="status-badge st-${escapeHtml(r.status)}">${escapeHtml(r.status)}</span>
+        </div>
+      `).join("");
+    }
+
+    loadHealthAndPresets();
+    loadMetrics();
+  </script>
+</body>
+</html>
+

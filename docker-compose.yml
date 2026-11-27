@@ -1,0 +1,36 @@
+services:
+  devguard-api:
+    build: .
+    container_name: devguard-api
+    ports:
+      - "8010:8010"
+    env_file:
+      - .env
+    environment:
+      - API_HOST=0.0.0.0
+      - API_PORT=8010
+      # 如需启用 PostgreSQL 持久化，取消下面两行注释并启动 postgres profile
+      # - CHECKPOINT_BACKEND=postgres
+      # - POSTGRES_DSN=postgresql://postgres:postgres@postgres:5432/devguard
+    volumes:
+      - ./data:/app/data
+      - ./sandbox_repo:/app/sandbox_repo
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: devguard-postgres
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: devguard
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+volumes:
+  pg_data:
+
